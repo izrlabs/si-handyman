@@ -1,0 +1,45 @@
+# Publishes the site folder to GitHub Pages after every change to main.
+# It also fills in the site's real address, so canonical links, the sitemap and
+# robots.txt stay right when you add a custom domain. Just run it again after that.
+name: Publish website
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: pages
+        uses: actions/configure-pages@v6
+      - name: Fill in the site address
+        env:
+          BASE_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          url="${BASE_URL%/}"
+          url="${url/#http:/https:}"
+          echo "Site address: $url"
+          grep -rl '__SITE_URL__' site | xargs sed -i "s|__SITE_URL__|$url|g"
+          # On GitHub Pages the 404 page can appear at any address, so its links need the full path.
+          sed -i "s|<head>|<head>\n<base href=\"$url/\">|" site/404.html
+          ! grep -r '__SITE_URL__' site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v5
